@@ -6,15 +6,7 @@ let categories=load(STORAGE.categories,DEFAULT_CATEGORIES),transactions=load(STO
 if(!transactions){transactions=makeDemo();persist();}
 function load(k,fallback){try{const v=localStorage.getItem(k);return v===null?fallback:JSON.parse(v)}catch{return fallback}}
 function persist(){localStorage.setItem(STORAGE.transactions,JSON.stringify(transactions));localStorage.setItem(STORAGE.categories,JSON.stringify(categories))}
-function iso(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
-function makeDemo(){const now=new Date(),m=now.getMonth(),y=now.getFullYear(),day=now.getDate();const date=(n)=>iso(new Date(y,m,Math.max(1,Math.min(day,n))));return [
- {id:'d1',date:date(Math.max(1,day-1)),type:'income',category:'Gaji',amount:8500000,note:'Gaji bulanan'},
- {id:'d2',date:date(Math.max(1,day-1)),type:'expense',category:'Makan',amount:68000,note:'Makan siang'},
- {id:'d3',date:date(Math.max(1,day-2)),type:'expense',category:'Transport',amount:42000,note:'Ojek online'},
- {id:'d4',date:date(Math.max(1,day-3)),type:'expense',category:'Tagihan',amount:425000,note:'Internet rumah'},
- {id:'d5',date:date(Math.max(1,day-4)),type:'income',category:'Freelance',amount:1250000,note:'Proyek desain'},
- {id:'d6',date:date(Math.max(1,day-5)),type:'expense',category:'Tabungan',amount:1000000,note:'Dana darurat'},
- {id:'d7',date:date(Math.max(1,day-6)),type:'expense',category:'Makan',amount:95000,note:'Belanja mingguan'}]}
+function iso(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}function makeDemo(){return []}
 function rupiah(n){return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n||0)}
 function fmtDate(s,opts={day:'numeric',month:'short',year:'numeric'}){return new Date(`${s}T12:00:00`).toLocaleDateString('id-ID',opts)}
 function currentRange(){const mode=$('#periodSelect').value,now=new Date();if(mode==='all')return {from:'0000-01-01',to:'9999-12-31',label:'Semua waktu'};if(mode==='custom'){const f=$('#fromDate').value,t=$('#toDate').value;return {from:f||'0000-01-01',to:t||'9999-12-31',label:f&&t?`${fmtDate(f)} – ${fmtDate(t)}`:'Pilih rentang tanggal'}}const offset=mode==='lastmonth'?-1:0;const start=new Date(now.getFullYear(),now.getMonth()+offset,1),end=new Date(now.getFullYear(),now.getMonth()+offset+1,0);return {from:iso(start),to:iso(end),label:start.toLocaleDateString('id-ID',{month:'long',year:'numeric'})}}
