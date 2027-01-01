@@ -27,7 +27,15 @@
   const thisMonth = () => today().slice(0, 7);
   const id = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `kf-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-  const monthOf = value => String(value || '').slice(0, 7);
+  const localDateString = value => {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    const date = new Date(text);
+    if (Number.isNaN(date.getTime())) return text.slice(0, 10);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+  const monthOf = value => localDateString(value).slice(0, 7);
   const periodTransactions = () => {
     const from = $('#transaction-from').value;
     const to = $('#transaction-to').value;
@@ -36,7 +44,7 @@
   };
   const displayDate = value => {
     if (!value) return '—';
-    const d = new Date(`${String(value).slice(0, 10)}T12:00:00`);
+    const d = new Date(`${localDateString(value)}T12:00:00`);
     return Number.isNaN(d.getTime()) ? escapeHtml(value) : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
   };
   const monthLabel = value => {
@@ -63,8 +71,16 @@
   function loadLocal() {
     try {
       const stored = JSON.parse(localStorage.getItem(STORAGE));
-      data = { ...emptyData(), ...(stored || {}) };
+      data = normalizeData(stored || {});
     } catch { data = emptyData(); }
+  }
+  function normalizeData(source) {
+    const next = { ...emptyData(), ...(source || {}) };
+    next.transactions = (Array.isArray(next.transactions) ? next.transactions : []).map(tx => ({ ...tx, date: localDateString(tx.date) }));
+    next.goals = (Array.isArray(next.goals) ? next.goals : []).map(goal => ({ ...goal, deadline: localDateString(goal.deadline) }));
+    next.savingsLogs = Array.isArray(next.savingsLogs) ? next.savingsLogs : [];
+    next.categories = Array.isArray(next.categories) ? next.categories : [];
+    return next;
   }
   function isRemote() { return Boolean(settings.url && settings.token); }
   function toast(message) {
@@ -123,7 +139,7 @@
   async function remoteRead() {
     const result = await jsonp(settings.url);
     if (!result || result.ok !== true || !result.data) throw new Error(result?.error || 'Respons backend tidak sesuai.');
-    data = { ...emptyData(), ...result.data };
+    data = normalizeData(result.data);
     return data;
   }
   async function refreshData(showToast = false) {
@@ -146,7 +162,6 @@
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify({ ...payload, token: settings.token })
     });
-    await new Promise(resolve => setTimeout(resolve, 650));
     await remoteRead();
   }
   async function mutate(payload, verify) {
@@ -239,28 +254,34 @@
     const income = monthKeys.map(m => totals(transactionsInMonth(m)).income);
     const expense = monthKeys.map(m => totals(transactionsInMonth(m)).expense);
     const savings = monthKeys.map(m => netSavingsInMonth(m));
-    monthlyChart?.destroy();
-    monthlyChart = new Chart($('#monthly-chart'), {
-      type: 'bar', data: { labels: monthKeys.map(monthLabel), datasets: [
+    const monthlyData = { labels: monthKeys.map(monthLabel), datasets: [
         { label: 'Pemasukan', data: income, backgroundColor: '#187451', borderRadius: 5, maxBarThickness: 24 },
         { label: 'Pengeluaran', data: expense, backgroundColor: '#e49a5a', borderRadius: 5, maxBarThickness: 24 },
         { label: 'Tabungan bersih', data: savings, backgroundColor: '#9fb1a4', borderRadius: 5, maxBarThickness: 24 }
-      ] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 9, boxHeight: 9, usePointStyle: true, font: { family: 'DM Sans', size: 10 } } }, tooltip: { callbacks: { label: context => `${context.dataset.label}: ${currency(context.raw)}` } } }, scales: { x: { grid: { display: false }, ticks: { font: { family: 'DM Sans', size: 10 } } }, y: { beginAtZero: true, grid: { color: '#edf1ed' }, ticks: { font: { family: 'DM Sans', size: 10 }, callback: value => value === 0 ? 'Rp 0' : `Rp ${number(value)}` } } } }
-    });
+      ] };
+    if (monthlyChart) {
+      monthlyChart.data = monthlyData;
+      monthlyChart.update('none');
+    } else {
+      monthlyChart = new Chart($('#monthly-chart'), {
+        type: 'bar', data: monthlyData,
+        options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 9, boxHeight: 9, usePointStyle: true, font: { family: 'DM Sans', size: 10 } } }, tooltip: { callbacks: { label: context => `${context.dataset.label}: ${currency(context.raw)}` } } }, scales: { x: { grid: { display: false }, ticks: { font: { family: 'DM Sans', size: 10 } } }, y: { beginAtZero: true, grid: { color: '#edf1ed' }, ticks: { font: { family: 'DM Sans', size: 10 }, callback: value => value === 0 ? 'Rp 0' : `Rp ${number(value)}` } } } }
+      });
+    }
     const catMap = new Map();
     transactionsInMonth(selectedMonth).filter(tx => tx.type === 'expense').forEach(tx => catMap.set(tx.category, (catMap.get(tx.category) || 0) + (Number(tx.amount) || 0)));
     const catEntries = [...catMap.entries()].sort((a, b) => b[1] - a[1]);
-    categoryChart?.destroy();
-    categoryChart = new Chart($('#category-chart'), {
-      type: 'doughnut', data: { labels: catEntries.map(x => x[0]), datasets: [{ data: catEntries.map(x => x[1]), backgroundColor: catEntries.map((_, i) => COLORS[i % COLORS.length]), borderWidth: 2, borderColor: '#fff', hoverOffset: 5 }] },
-      options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 9, boxHeight: 9, usePointStyle: true, font: { family: 'DM Sans', size: 10 }, padding: 13 } }, tooltip: { callbacks: { label: context => `${context.label}: ${currency(context.raw)}` } } } }
-    });
-    if (!catEntries.length) {
-      // A single zero segment keeps the empty chart visible without fabricating a category or amount.
-      categoryChart.data.labels = ['Belum ada data'];
-      categoryChart.data.datasets[0].data = [0];
-      categoryChart.data.datasets[0].backgroundColor = ['#edf1ed'];
-      categoryChart.update();
+    const categoryData = catEntries.length
+      ? { labels: catEntries.map(x => x[0]), datasets: [{ data: catEntries.map(x => x[1]), backgroundColor: catEntries.map((_, i) => COLORS[i % COLORS.length]), borderWidth: 2, borderColor: '#fff', hoverOffset: 5 }] }
+      : { labels: ['Belum ada data'], datasets: [{ data: [0], backgroundColor: ['#edf1ed'], borderWidth: 2, borderColor: '#fff', hoverOffset: 0 }] };
+    if (categoryChart) {
+      categoryChart.data = categoryData;
+      categoryChart.update('none');
+    } else {
+      categoryChart = new Chart($('#category-chart'), {
+        type: 'doughnut', data: categoryData,
+        options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 9, boxHeight: 9, usePointStyle: true, font: { family: 'DM Sans', size: 10 }, padding: 13 } }, tooltip: { callbacks: { label: context => `${context.label}: ${currency(context.raw)}` } } } }
+      });
     }
   }
   function renderTransactions() {
@@ -338,7 +359,7 @@
   function formatMoneyInput(input) { const value = readMoney(input.value); input.value = value ? number(value) : ''; }
   function openTransactionForm(tx = null) {
     const type = tx?.type || 'expense';
-    openModal(tx ? 'Edit transaksi' : 'Catat transaksi', `<form id="transaction-form" data-id="${escapeHtml(tx?.id || '')}"><div class="form-grid"><div class="field"><label for="tx-date">Tanggal</label><input id="tx-date" name="date" type="date" value="${escapeHtml(tx?.date || today())}" required></div><div class="field"><label for="tx-type">Jenis</label><select id="tx-type" name="type"><option value="income"${type === 'income' ? ' selected' : ''}>Pemasukan</option><option value="expense"${type === 'expense' ? ' selected' : ''}>Pengeluaran</option></select></div><div class="field"><label for="tx-category">Kategori</label><div style="display:flex;gap:6px"><select id="tx-category" name="category" required style="flex:1">${optionsFor(type, tx?.category || '')}</select><button type="button" id="add-category-inline" class="button" aria-label="Tambah kategori">＋</button></div></div><div class="field"><label for="tx-account">Akun</label><input id="tx-account" name="account" value="${escapeHtml(tx?.account || '')}" placeholder="Tunai, bank, e-wallet" required></div>${moneyField('tx-amount', 'Nominal', tx?.amount || '')}<div class="field"><label for="tx-note">Catatan</label><input id="tx-note" name="note" value="${escapeHtml(tx?.note || '')}" maxlength="240" placeholder="Opsional"></div></div><div class="modal-actions"><button class="button" type="button" data-cancel>Batalkan</button><button class="button primary" type="submit">${tx ? 'Simpan perubahan' : 'Simpan transaksi'}</button></div></form>`);
+    openModal(tx ? 'Edit transaksi' : 'Catat transaksi', `<form id="transaction-form" data-id="${escapeHtml(tx?.id || '')}"><div class="form-grid"><div class="field"><label for="tx-date">Tanggal</label><input id="tx-date" name="date" type="date" value="${escapeHtml(tx ? localDateString(tx.date) : today())}" required></div><div class="field"><label for="tx-type">Jenis</label><select id="tx-type" name="type"><option value="income"${type === 'income' ? ' selected' : ''}>Pemasukan</option><option value="expense"${type === 'expense' ? ' selected' : ''}>Pengeluaran</option></select></div><div class="field"><label for="tx-category">Kategori</label><div style="display:flex;gap:6px"><select id="tx-category" name="category" required style="flex:1">${optionsFor(type, tx?.category || '')}</select><button type="button" id="add-category-inline" class="button" aria-label="Tambah kategori">＋</button></div></div><div class="field"><label for="tx-account">Akun</label><input id="tx-account" name="account" value="${escapeHtml(tx?.account || '')}" placeholder="Tunai, bank, e-wallet" required></div>${moneyField('tx-amount', 'Nominal', tx?.amount || '')}<div class="field"><label for="tx-note">Catatan</label><input id="tx-note" name="note" value="${escapeHtml(tx?.note || '')}" maxlength="240" placeholder="Opsional"></div></div><div class="modal-actions"><button class="button" type="button" data-cancel>Batalkan</button><button class="button primary" type="submit">${tx ? 'Simpan perubahan' : 'Simpan transaksi'}</button></div></form>`);
   }
   function openGoalForm() {
     openModal('Buat target tabungan', `<form id="goal-form"><div class="form-grid"><div class="field full"><label for="goal-name">Nama target</label><input id="goal-name" name="name" maxlength="100" placeholder="Nama target Anda" required></div>${moneyField('goal-target', 'Nominal target')}<div class="field"><label for="goal-deadline">Tenggat <span class="muted">(opsional)</span></label><input id="goal-deadline" name="deadline" type="date"></div></div><p class="field-help" style="margin-top:12px">Saldo awal target ini Rp 0. Setoran dan penarikan akan masuk ke riwayat mutasi.</p><div class="modal-actions"><button class="button" type="button" data-cancel>Batalkan</button><button class="button primary" type="submit">Buat target</button></div></form>`);
