@@ -201,7 +201,8 @@
   }
   function table(rows, headers, empty) {
     if (!rows.length) return empty;
-    return `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    const body = Array.isArray(rows) ? rows.join('') : String(rows);
+    return `<table><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
   }
   function txRows(list, withActions = false) {
     return list.map(tx => `<tr><td>${displayDate(tx.date)}</td><td><span class="tag ${tx.type === 'income' ? 'income-tag' : 'expense-tag'}">${tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}</span></td><td>${escapeHtml(tx.category)}</td><td>${escapeHtml(tx.account || '—')}</td><td class="amount ${tx.type}">${tx.type === 'income' ? '+' : '−'} ${currency(tx.amount)}</td><td class="muted">${escapeHtml(tx.note || '—')}</td>${withActions ? `<td><div class="row-actions"><button class="button icon small" data-edit-tx="${escapeHtml(tx.id)}" aria-label="Edit transaksi">✎</button><button class="button icon small danger" data-delete-tx="${escapeHtml(tx.id)}" aria-label="Hapus transaksi">×</button></div></td>` : ''}</tr>`).join('');
