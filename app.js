@@ -1,3 +1,4 @@
+https://github.com/fadilfary17-wq/rapi-keuangan-harian/upload/main
 const DEFAULT_CATEGORIES=['Gaji','Freelance','Makan','Transport','Tagihan','Tabungan','Lainnya'];
 const COLORS=['#479b72','#ee9b6c','#8277d6','#e5b64f','#5e9cc5','#d5768d','#8da99c','#b28b6d'];
 const STORAGE={transactions:'rapi.transactions.v1',categories:'rapi.categories.v1',endpoint:'rapi.endpoint.v1',token:'rapi.token.v1'};
